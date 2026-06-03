@@ -1,0 +1,23 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "demo-agent-triage",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-06-01",
+  "observability": { "enabled": true },
+
+  // Cron sweep of the labeled inbox. Comment out while testing via POST /test.
+  "triggers": { "crons": ["*/5 * * * *"] },
+
+  // Non-secret config. Edit these.
+  "vars": {
+    "OC_API_URL": "https://app.opencomputer.dev",
+    "SECRET_STORE": "triage",
+    "TARGET_REPO": "https://github.com/diggerhq/opencomputer",
+    "MAINTAINER_EMAIL": "you@example.com",
+    "GMAIL_LABEL": "triage"
+  }
+
+  // Secrets (NOT here): set with `wrangler secret put`, or `.dev.vars` for local:
+  //   OPENCOMPUTER_API_KEY            (required)
+  //   GMAIL_CLIENT_ID / GMAIL_CLIENT_SECRET / GMAIL_REFRESH_TOKEN   (cron sweep only)
+}
