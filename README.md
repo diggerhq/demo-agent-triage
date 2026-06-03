@@ -36,7 +36,8 @@ in-Gmail step is the label/filter.
 
 ## How it's wired
 
-- The whole thing is `src/index.ts` (+ thin `oc.ts` / `gmail.ts` / `resend.ts`).
+- A small Hono app: `index.ts` wires routes; `auth.ts`/`store.ts`/`triage.ts` hold
+  the logic; `oc.ts`/`gmail.ts`/`resend.ts` are service clients; `views.ts` the HTML.
 - Per-user Gmail refresh tokens live in Cloudflare **KV** (`conn:<email>`).
 - The agent runs via `sandbox.agent.start({ prompt })` on the `base` template — no
   custom agent code, no snapshot.

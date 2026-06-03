@@ -48,13 +48,18 @@ OpenComputer. One small Cloudflare Worker + a prompt. **No agent code, no snapsh
 ## Repo layout
 
 ```
-src/index.ts    the Worker: cron sweep + POST /test + POST /report (sends email)
-src/oc.ts       tiny OpenComputer REST client (secret store, sandbox, agent)
-src/gmail.ts    thin Gmail REST helpers (list by label, get body, mark read)
-src/resend.ts   Worker-side email send
+src/index.ts    Hono app — routes (/connect, /oauth/callback, /report, /test, /__scheduled) + scheduled()
+src/env.ts      Env bindings
+src/views.ts    install pages (HTML)
+src/auth.ts     OAuth begin/complete
+src/store.ts    KV: connections, run→recipient, OAuth state
+src/triage.ts   orchestration: dispatchTriage, sweepAll, sendFindings
+src/oc.ts       OpenComputer client (sandboxes, agents, secret store)
+src/gmail.ts    Gmail clients: googleOAuth (tokens) + mailbox (read/label)
+src/resend.ts   email send
 src/prompt.ts   triage system prompt + per-report task
 setup.ts        one-time OC secret store + egress allowlist
-scripts/gmail-auth.mjs   one-time: mint a Gmail refresh token (loopback OAuth)
+scripts/gmail-auth.mjs   one-time CLI refresh-token minting (alt to /connect)
 ```
 
 ## Why the callback (vs the agent sending directly)
