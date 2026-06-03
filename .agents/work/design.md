@@ -5,10 +5,19 @@ OpenComputer. One small Cloudflare Worker + a prompt. **No agent code, no snapsh
 
 ## Shape
 
-- **Trigger — Cloudflare Worker on a cron.** A `scheduled()` handler sweeps Gmail.
+- **Install — self-serve OAuth.** Users visit `/connect` (the shareable link); the
+  Worker runs the Google OAuth web flow and stores each user's Gmail refresh token
+  in **KV** (keyed by email). No CLI, no per-user setup.
+- **Trigger — Cloudflare Worker on a cron, multi-tenant.** A `scheduled()` handler
+  sweeps every connected mailbox.
 - **Filtering — Gmail labels, not code.** A user-configured Gmail filter labels
   bounty mail (e.g. `triage`); the Worker reads only that label via the Gmail REST
   API. Rule logic lives in Gmail, not the repo.
+- **Recipient — server-side per run.** Each dispatch stores a `run:<id> → recipient`
+  mapping in KV; the agent carries only the opaque run id (env) and posts it back in
+  an `X-Run-Id` header. The Worker resolves the recipient — the model never names it.
+  For connected users the recipient is their own address; for `POST /test` it's
+  `MAINTAINER_EMAIL`.
 - **Run — `sandbox.agent.start({ prompt })`, zero owned agent code.** The platform
   runs the Claude Agent SDK in the sandbox (`base` template, no snapshot build); we
   pass a system prompt + the report.

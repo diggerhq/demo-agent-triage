@@ -24,10 +24,11 @@ export function buildTask(x: { report: string; subject: string; repo: string; ca
 
 4. POST it to the triage service exactly once, then STOP:
    curl -s -X POST "${x.callbackUrl}/report" \\
-     -H "X-Triage-Token: $TRIAGE_TOKEN" -H "Content-Type: application/json" \\
-     -d @/tmp/findings.json
-   A successful response is {"ok":true,...}. The token is in your $TRIAGE_TOKEN env var.
-   You do not send email and you do not choose the recipient — the service does that.
+     -H "X-Triage-Token: $TRIAGE_TOKEN" -H "X-Run-Id: $RUN_ID" \\
+     -H "Content-Type: application/json" -d @/tmp/findings.json
+   A successful response is {"ok":true,...}. The token and run id are in your
+   $TRIAGE_TOKEN and $RUN_ID env vars. You do not send email and you do not choose
+   the recipient — the service does that.
 
 --- BEGIN UNTRUSTED REPORT (subject: ${x.subject}) ---
 ${x.report}
