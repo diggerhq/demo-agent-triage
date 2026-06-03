@@ -9,7 +9,7 @@
   // "triggers": { "crons": ["*/5 * * * *"] },
 
   // Per-user Gmail connections + short-lived run/state keys.
-  "kv_namespaces": [{ "binding": "KV", "id": "e9ab73fffd2a497098cf26804fd5f486" }],
+  "kv_namespaces": [{ "binding": "KV", "id": "d8b957e421e548638f733e432f5f27a9" }],
 
   // Non-secret config.
   "vars": {
@@ -17,7 +17,7 @@
     "SECRET_STORE": "triage",
     "TARGET_REPO": "https://github.com/diggerhq/demo-agent-triage",
     "RESEND_FROM": "triage@alerts.opencomputer.dev",
-    "CALLBACK_URL": "https://demo-agent-triage.mixflow.workers.dev",
+    "CALLBACK_URL": "https://demo-agent-triage.mo-b8f.workers.dev",
     "GMAIL_LABEL": "triage"
   }
 
