@@ -36,8 +36,8 @@ export interface Env {
 const SCOPE = "https://www.googleapis.com/auth/gmail.modify";
 
 export default {
-  async scheduled(_c: ScheduledController, env: Env, ctx: ExecutionContext) {
-    ctx.waitUntil(sweepAll(env));
+  async scheduled(_c: ScheduledController, env: Env, _ctx: ExecutionContext) {
+    await sweepAll(env); // await (not waitUntil) so the sweep completes within the cron invocation
   },
 
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
@@ -87,7 +87,7 @@ export default {
     }
 
     // ── Manual triggers ─────────────────────────────────────────────────────
-    if (path === "/__scheduled") { ctx.waitUntil(sweepAll(env)); return new Response("sweeping\n"); }
+    if (path === "/__scheduled") return Response.json(await sweepAll(env));
     if (path === "/test" && req.method === "POST") {
       const report = await req.text();
       const subject = url.searchParams.get("subject") ?? "Security report";
@@ -127,20 +127,26 @@ async function triage(env: Env, msg: { report: string; subject: string; recipien
 // Sweep every connected mailbox.
 async function sweepAll(env: Env) {
   const { keys } = await env.KV.list({ prefix: "conn:" });
+  const result: { connections: number; processed: unknown[] } = { connections: keys.length, processed: [] };
   for (const k of keys) {
     const conn = JSON.parse((await env.KV.get(k.name)) ?? "{}") as { email: string; refresh_token: string };
     if (!conn.refresh_token) continue;
     try {
       const at = await accessTokenFromRefresh({ clientId: env.GMAIL_CLIENT_ID, clientSecret: env.GMAIL_CLIENT_SECRET, refreshToken: conn.refresh_token });
-      for (const id of await listUnread(at, env.GMAIL_LABEL)) {
+      const ids = await listUnread(at, env.GMAIL_LABEL);
+      let dispatched = 0;
+      for (const id of ids) {
         const { subject, body } = await getMessageText(at, id);
         await triage(env, { report: body, subject, recipient: conn.email });
         await markRead(at, id);
+        dispatched++;
       }
+      result.processed.push({ email: conn.email, messages: ids.length, dispatched });
     } catch (e) {
-      console.log(`sweep failed for ${conn.email}: ${(e as Error).message}`);
+      result.processed.push({ email: conn.email, error: (e as Error).message });
     }
   }
+  return result;
 }
 
 // ── tiny HTML helpers ───────────────────────────────────────────────────────

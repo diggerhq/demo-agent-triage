@@ -5,8 +5,8 @@
   "compatibility_date": "2026-06-01",
   "observability": { "enabled": true },
 
-  // Sweeps every connected mailbox's `triage` label. Enable when ready.
-  // "triggers": { "crons": ["*/5 * * * *"] },
+  // Sweeps every connected mailbox's `triage` label every 5 minutes.
+  "triggers": { "crons": ["*/5 * * * *"] },
 
   // Per-user Gmail connections + short-lived run/state keys.
   "kv_namespaces": [{ "binding": "KV", "id": "d8b957e421e548638f733e432f5f27a9" }],
