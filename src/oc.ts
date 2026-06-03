@@ -34,6 +34,13 @@ export async function listSecretStores(oc: OC) {
   return (await (await ok(r, "list secret stores")).json()) as Array<{ id: string; name: string }>;
 }
 
+export async function updateSecretStore(oc: OC, storeId: string, egressAllowlist: string[]) {
+  const r = await fetch(`${api(oc.apiUrl)}/secret-stores/${storeId}`, {
+    method: "PUT", headers: h(oc.apiKey), body: JSON.stringify({ egressAllowlist }),
+  });
+  await ok(r, "update secret store");
+}
+
 export async function setSecret(oc: OC, storeId: string, name: string, value: string, allowedHosts: string[]) {
   const r = await fetch(`${api(oc.apiUrl)}/secret-stores/${storeId}/secrets/${name}`, {
     method: "PUT", headers: h(oc.apiKey), body: JSON.stringify({ value, allowedHosts }),

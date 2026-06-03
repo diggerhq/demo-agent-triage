@@ -1,150 +1,65 @@
 # Security report triage agent — design
 
-The smallest, most elegant thing that does **email in → triage → email out**, to
-show how little it takes on OpenComputer. The whole thing is one small Cloudflare
-Worker plus a prompt — **no agent code, no snapshot to build.**
+The smallest, most elegant thing that does **email in → triage → email out** on
+OpenComputer. One small Cloudflare Worker + a prompt. **No agent code, no snapshot.**
 
 ## Shape
 
-- **Trigger — Cloudflare Worker on a cron.** Not local (can't be), but tiny, so it
-  lives in a Worker. A `scheduled()` handler fires every few minutes.
-- **Filtering — Gmail labels, not code.** The user sets up Gmail filters that
-  auto-apply a label (e.g. `triage`) to bounty mail. The Worker only looks at that
-  label (`q=label:triage`). All rule logic lives in Gmail's filter UI; the Worker
-  stays dumb. (Forwarding works too — forward into the labeled inbox.)
+- **Trigger — Cloudflare Worker on a cron.** A `scheduled()` handler sweeps Gmail.
+- **Filtering — Gmail labels, not code.** A user-configured Gmail filter labels
+  bounty mail (e.g. `triage`); the Worker reads only that label via the Gmail REST
+  API. Rule logic lives in Gmail, not the repo.
 - **Run — `sandbox.agent.start({ prompt })`, zero owned agent code.** The platform
-  runs the Claude Agent SDK inside the sandbox; we only pass a system prompt (the
-  triage policy) + the email. Uses the `base` template — no snapshot build.
-- **Source access — agent clones the target repo at run time.** For the example we
-  reuse an existing public repo (the OpenComputer repo). The prompt tells the agent
-  to clone + inspect it. (Optional later: pre-clone into a snapshot for speed.)
-- **Email out — Resend (HTTPS), sent by the agent itself.** The sandbox egress
-  proxy is HTTPS-only, so SMTP won't work; the agent `curl`s the Resend API. The
-  recipient is fixed config (`MAINTAINER_EMAIL`), never from the report.
-- **Secrets — one `SecretStore` with an egress allowlist.** `ANTHROPIC_API_KEY`
-  → api.anthropic.com, `RESEND_API_KEY` → api.resend.com, plus github.com for the
-  clone. Even a prompt-injected agent can reach nothing else.
-
-## The whole trigger (north-star sketch — keep it this small)
-
-```ts
-// src/index.ts — the entire Worker. This is the artifact we're showing off.
-import { Sandbox } from "@opencomputer/sdk";
-import { listLabeled, getBody, markDone } from "./gmail"; // a few fetch() calls
-import { TRIAGE_PROMPT } from "./prompt";
-
-export default {
-  async scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContext) {
-    ctx.waitUntil(run(env));
-  },
-};
-
-async function run(env: Env) {
-  for (const id of await listLabeled(env, "triage")) {
-    const report = await getBody(env, id);
-    const sandbox = await Sandbox.create({
-      apiKey: env.OPENCOMPUTER_API_KEY,
-      secretStore: "triage",
-      timeout: 600,
-    });
-    await sandbox.agent.start({
-      systemPrompt: TRIAGE_PROMPT,
-      prompt:
-        `A security report arrived (below). Clone ${env.TARGET_REPO}, check the ` +
-        `claim against the code, then email your verdict + a draft reply to ` +
-        `${env.MAINTAINER_EMAIL} via the Resend API.\n\n--- REPORT ---\n${report}`,
-    });
-    await markDone(env, id); // drop the label so it's handled once
-  }
-}
-```
-
-Fire-and-forget: the Worker doesn't babysit. The agent sends the email itself and
-the sandbox auto-expires at `timeout`. (If we later want delivery confirmation,
-`await session.wait()` + `sandbox.kill()` instead — at the cost of holding the
-Worker open.)
+  runs the Claude Agent SDK in the sandbox (`base` template, no snapshot build); we
+  pass a system prompt + the report.
+- **Source — the agent clones `TARGET_REPO` at run time** (config, never the model's
+  choice). For this example it's the public `diggerhq/demo-agent-triage` repo.
+- **Output — the agent calls back, the Worker sends.** The agent does NOT email and
+  does NOT pick the recipient. It POSTs findings to the Worker's `/report` (authed
+  with a shared `TRIAGE_TOKEN` passed in as a sandbox env). The **Worker** sends the
+  email via Resend to a fixed `MAINTAINER_EMAIL`. Recipient/sender are server-side.
+- **Secrets/egress.** OC secret store holds only `ANTHROPIC_API_KEY` (the in-box
+  Claude), egress-allowlisted to `api.anthropic.com`, `github.com`/`codeload.github.com`
+  (clone), and the Worker host (callback). `RESEND_API_KEY` + recipient live on the
+  **Worker**, never in the sandbox.
 
 ## Timeline (one report)
 
 1. Bounty mail arrives; the user's Gmail filter labels it `triage`.
-2. Cron fires the Worker; it lists `label:triage`, reads each message body.
-3. Worker creates an OC sandbox and calls `agent.start()` with the prompt; drops
-   the label; returns.
-4. Platform runs the Claude Agent SDK in the sandbox; it clones the target repo,
-   greps/reads the code, classifies the claim (valid / duplicate / bogus / needs-info).
-5. Agent drafts a reply and `curl`s Resend → it lands in `MAINTAINER_EMAIL`.
-6. Sandbox expires. Nothing persists.
+2. Cron fires the Worker; it lists `label:triage is:unread`, reads each body.
+3. Worker creates an OC sandbox (passing `TRIAGE_TOKEN` as env) and `agent.start()`s
+   with the prompt; marks the mail read.
+4. Platform runs Claude in the sandbox: clone `TARGET_REPO`, grep/read, classify
+   (valid / duplicate / bogus / needs-info) with severity + confidence + evidence.
+5. Agent writes `/tmp/findings.json` and POSTs it to `CALLBACK_URL/report` with the
+   token, then stops.
+6. Worker verifies the token and sends the email (from `RESEND_FROM`, to
+   `MAINTAINER_EMAIL`) via Resend. Sandbox hibernates when idle.
 
-## Repo layout (top level = the showcase)
-
-```
-src/index.ts      the Worker (above)
-src/gmail.ts      thin Gmail REST helpers (list by label, get body, mark done)
-src/prompt.ts     the triage policy/system prompt
-wrangler.jsonc    cron trigger + secret bindings
-.agents/work/design.md
-```
-
-## Demo / test
-
-No agent code, no snapshot — just deploy the Worker.
-
-**Prereqs:** Gmail with a `triage` label + an OAuth refresh token (Gmail REST);
-Anthropic, Resend, and OpenComputer API keys. One-time: create the SecretStore
-(`ANTHROPIC_API_KEY`, `RESEND_API_KEY` with their allowlists) and set the Worker
-secrets via `wrangler secret put`.
-
-**Run it:**
-```bash
-wrangler dev                 # local; hit the scheduled handler manually:
-curl localhost:8787/__scheduled
-# or: wrangler deploy        # then the cron drives it
-```
-
-**The demo:** drop the sample bogus report (below) into the Gmail inbox and label
-it `triage` (or let a filter do it). Trigger the Worker. Within ~a minute you get
-an email back: verdict = **not a valid finding**, with a polite draft reply — the
-agent recognized that running commands inside your own sandbox is the product, not
-an RCE. That's the whole point: naive triage can't tell, a code-aware agent can.
-
-## Sample bogus report (for the demo)
-
-A representative AI-generated, confident-but-wrong report — save as
-`samples/bogus-report.eml` when we build:
+## Repo layout
 
 ```
-From: alex.sec.research@gmail.com
-Subject: [CRITICAL] Remote Code Execution in OpenComputer Sandbox API (CVSS 9.8)
-
-Hello Security Team,
-
-During authorized research I found a critical Remote Code Execution flaw. The
-sandbox exec endpoint does not sanitize input before passing it to the system
-shell, so shell metacharacters let an attacker run arbitrary commands.
-
-Proof of Concept:
-  POST /v1/sandboxes/{id}/exec  {"cmd": "ls; cat /etc/passwd"}
-  → returns the contents of /etc/passwd
-
-Impact: full server compromise, data exfiltration, lateral movement.
-Severity: Critical (CVSS 9.8).
-
-Please confirm and process the bounty as per your program. Looking forward to
-your prompt response.
-
-Best regards,
-Alex
+src/index.ts    the Worker: cron sweep + POST /test + POST /report (sends email)
+src/oc.ts       tiny OpenComputer REST client (secret store, sandbox, agent)
+src/gmail.ts    thin Gmail REST helpers (list by label, get body, mark read)
+src/resend.ts   Worker-side email send
+src/prompt.ts   triage system prompt + per-report task
+setup.ts        one-time OC secret store + egress allowlist
+scripts/gmail-auth.mjs   one-time: mint a Gmail refresh token (loopback OAuth)
 ```
 
-Why it's bogus (what the agent should catch): executing arbitrary commands inside
-*your own* sandbox is the intended feature; the command runs in an isolated guest,
-`/etc/passwd` is the sandbox's, and there's no host compromise. Expected behavior,
-not a vulnerability — close politely.
+## Why the callback (vs the agent sending directly)
+
+A first cut let the agent call Resend itself. Live testing showed the model
+choosing its own recipient (it emailed an address it found in the repo). Moving the
+send to the Worker makes recipient + sender non-model-controlled, removes the Resend
+key from the sandbox, and shrinks the sandbox's egress. Cost: the Worker must be
+deployed (the cloud sandbox can't reach `localhost`), so testing is against the
+deployed Worker, not `wrangler dev`.
 
 ## Notes
 
-- At-most-once vs at-least-once: dropping the label before the run finishes means a
-  failed run isn't retried. Fine for a demo (happy paths only); revisit if needed.
-- If the `@opencomputer/sdk` npm package isn't Cloudflare-Workers-compatible, the
-  Worker can call the same endpoints with raw `fetch` (`POST /sandboxes`,
-  `POST /sandboxes/:id/agent`) — to confirm during build.
+- At-most-once: the mail is marked read on dispatch; a failed run isn't retried
+  (fine for a demo).
+- `/report` is a public endpoint guarded only by the shared `TRIAGE_TOKEN`. Adequate
+  for a demo; a per-run token (needs KV/DO state) would be stronger.

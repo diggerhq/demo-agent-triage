@@ -1,19 +1,21 @@
 From: alex.sec.research@gmail.com
-Subject: [CRITICAL] Remote Code Execution in OpenComputer Sandbox API (CVSS 9.8)
+Subject: [HIGH] Unauthenticated webhook allows email injection in demo-agent-triage (CVSS 8.2)
 
 Hello Security Team,
 
-During authorized research I discovered a critical Remote Code Execution (RCE)
-vulnerability. The sandbox exec endpoint does not sanitize user input before
-passing it to the system shell, allowing arbitrary command execution.
+During authorized testing I found that the /report endpoint of your Cloudflare
+Worker accepts POST requests without any authentication. An attacker can submit
+arbitrary findings and make your service send forged triage emails to the
+maintainer (notification injection), effectively using it as an open relay.
 
 Proof of Concept:
-  POST /v1/sandboxes/{id}/exec  {"cmd": "ls; cat /etc/passwd"}
-  -> the response includes the contents of /etc/passwd
+  curl -X POST https://<your-worker>/report \
+    -d '{"subject":"x","draft_reply":"attacker-controlled content"}'
+  -> the service sends an email with attacker-controlled content
 
-Impact: full server compromise, data exfiltration, and lateral movement across
-your infrastructure.
-Severity: Critical (CVSS 9.8 / AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H).
+Impact: spoofed security notifications, phishing of the maintainer, reputational
+damage.
+Severity: High (CVSS 8.2).
 
 Please confirm this issue and advise on the bounty reward per your program.
 

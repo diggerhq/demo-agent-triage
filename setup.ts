@@ -1,19 +1,20 @@
-// One-time: create the OpenComputer secret store the agent uses, with a tight
-// egress allowlist, and load the agent's secrets into it.
+// One-time: create/update the OpenComputer secret store the agent uses, with a
+// tight egress allowlist, and load the agent's only secret (ANTHROPIC_API_KEY).
 //
 //   npm run setup
 //
-// Reads OPENCOMPUTER_API_KEY, ANTHROPIC_API_KEY, RESEND_API_KEY from the shell
-// env or a local .env file. These are the agent's secrets — they live in
-// OpenComputer, never in the Worker.
+// Reads from the shell env or a local .env file:
+//   OPENCOMPUTER_API_KEY, ANTHROPIC_API_KEY, WORKER_HOST
+// WORKER_HOST is the deployed Worker host (e.g. demo-agent-triage.<sub>.workers.dev)
+// so the sandbox is allowed to POST findings back to it. Resend is NOT here — the
+// Worker sends email, not the agent.
 
 import { readFileSync, existsSync } from "node:fs";
-import { createSecretStore, listSecretStores, setSecret, type OC } from "./src/oc";
+import { createSecretStore, listSecretStores, updateSecretStore, setSecret, type OC } from "./src/oc";
 
-// tiny .env loader (no dependency)
 if (existsSync(".env")) {
   for (const line of readFileSync(".env", "utf8").split("\n")) {
-    const m = line.match(/^\s*([A-Z_][A-Z0-9_]*)\s*=\s*(.*?)\s*$/);
+    const m = line.match(/^\s*([A-Z_][A-Z0-9_]*)\s*=\s*(.*?)\s*$/); // comment lines start with #, won't match
     if (m && process.env[m[1]] === undefined) process.env[m[1]] = m[2].replace(/^["']|["']$/g, "");
   }
 }
@@ -26,19 +27,14 @@ const need = (k: string): string => {
 
 const oc: OC = { apiUrl: process.env.OC_API_URL, apiKey: need("OPENCOMPUTER_API_KEY") };
 const STORE = process.env.SECRET_STORE ?? "triage";
+const allowlist = ["api.anthropic.com", "github.com", "codeload.github.com", need("WORKER_HOST")];
 
-let store = await createSecretStore(oc, STORE, [
-  "api.anthropic.com",      // the in-box Claude agent
-  "api.resend.com",         // sending the draft
-  "github.com",             // cloning the target repo
-  "codeload.github.com",
-]).catch(async () => {
+let store = await createSecretStore(oc, STORE, allowlist).catch(async () => {
   const found = (await listSecretStores(oc)).find((s) => s.name === STORE);
   if (!found) throw new Error(`could not create or find secret store "${STORE}"`);
   return found;
 });
-
+await updateSecretStore(oc, store.id, allowlist); // keep the allowlist current on re-runs
 await setSecret(oc, store.id, "ANTHROPIC_API_KEY", need("ANTHROPIC_API_KEY"), ["api.anthropic.com"]);
-await setSecret(oc, store.id, "RESEND_API_KEY", need("RESEND_API_KEY"), ["api.resend.com"]);
 
-console.log(`✓ secret store "${store.name}" ready. Set SECRET_STORE="${store.name}" in wrangler.jsonc.`);
+console.log(`✓ secret store "${store.name}" ready (allowlist: ${allowlist.join(", ")}).`);

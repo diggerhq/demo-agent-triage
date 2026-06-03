@@ -5,19 +5,20 @@
   "compatibility_date": "2026-06-01",
   "observability": { "enabled": true },
 
-  // Cron sweep of the labeled inbox. Comment out while testing via POST /test.
-  "triggers": { "crons": ["*/5 * * * *"] },
+  // Cron sweep of the labeled Gmail inbox. Enable once Gmail secrets are set.
+  // "triggers": { "crons": ["*/5 * * * *"] },
 
-  // Non-secret config. Edit these.
+  // Non-secret config.
   "vars": {
     "OC_API_URL": "https://app.opencomputer.dev",
     "SECRET_STORE": "triage",
-    "TARGET_REPO": "https://github.com/diggerhq/opencomputer",
-    "MAINTAINER_EMAIL": "you@example.com",
+    "TARGET_REPO": "https://github.com/diggerhq/demo-agent-triage",
+    "RESEND_FROM": "triage@alerts.opencomputer.dev",
+    "CALLBACK_URL": "https://demo-agent-triage.mixflow.workers.dev",
     "GMAIL_LABEL": "triage"
   }
 
-  // Secrets (NOT here): set with `wrangler secret put`, or `.dev.vars` for local:
-  //   OPENCOMPUTER_API_KEY            (required)
-  //   GMAIL_CLIENT_ID / GMAIL_CLIENT_SECRET / GMAIL_REFRESH_TOKEN   (cron sweep only)
+  // Secrets — set with `wrangler secret put` (kept out of this public repo):
+  //   OPENCOMPUTER_API_KEY, RESEND_API_KEY, TRIAGE_TOKEN, MAINTAINER_EMAIL
+  //   GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GMAIL_REFRESH_TOKEN   (cron sweep)
 }

@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "setup": "tsx setup.ts",
+    "gmail-auth": "node scripts/gmail-auth.mjs",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy"
   },

@@ -1,7 +1,11 @@
-# Used by `wrangler dev` (local) as the Worker's secrets. Copy to `.dev.vars`.
-# The Worker only holds OpenComputer + Gmail creds — not the agent's secrets.
+# Worker secrets. For the DEPLOYED worker set these with `wrangler secret put`.
+# (Local `wrangler dev` can't receive the agent's /report callback — the cloud
+#  sandbox can't reach your localhost — so test against the deployed worker.)
 OPENCOMPUTER_API_KEY=
-# Gmail OAuth — only needed for the cron sweep (not for POST /test):
+RESEND_API_KEY=
+TRIAGE_TOKEN=
+MAINTAINER_EMAIL=
+# Gmail (cron sweep): mint GMAIL_REFRESH_TOKEN with `npm run gmail-auth`
 GMAIL_CLIENT_ID=
 GMAIL_CLIENT_SECRET=
 GMAIL_REFRESH_TOKEN=
