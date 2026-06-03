@@ -36,8 +36,9 @@ in-Gmail step is the label/filter.
 
 ## How it's wired
 
-- A small Hono app: `index.ts` wires routes; `auth.ts`/`store.ts`/`triage.ts` hold
-  the logic; `oc.ts`/`gmail.ts`/`resend.ts` are service clients; `views.ts` the HTML.
+- `src/index.ts` is the OpenComputer integration — `Sandbox.create` + `agent.start`
+  via the official `@opencomputer/sdk`, then the Hono routes. Everything else (Gmail,
+  OAuth, KV, HTML, email) lives in `src/lib/`, deliberately out of the way.
 - Per-user Gmail refresh tokens live in Cloudflare **KV** (`conn:<email>`).
 - The agent runs via `sandbox.agent.start({ prompt })` on the `base` template — no
   custom agent code, no snapshot.

@@ -8,21 +8,21 @@
 // Worker host, so the sandbox may POST findings back to it) from .env or the shell.
 
 import { readFileSync, existsSync } from "node:fs";
-import { openComputer } from "./src/oc";
+import { SecretStore } from "@opencomputer/sdk";
 
 loadDotenv(".env");
 
-const oc = openComputer({ apiKey: need("OPENCOMPUTER_API_KEY"), apiUrl: process.env.OC_API_URL });
-const storeName = process.env.SECRET_STORE ?? "triage";
+const cfg = { apiKey: need("OPENCOMPUTER_API_KEY"), apiUrl: process.env.OC_API_URL };
+const name = process.env.SECRET_STORE ?? "triage";
 const egressAllowlist = ["api.anthropic.com", "github.com", "codeload.github.com", need("WORKER_HOST")];
 
-const store = await oc.createSecretStore(storeName, egressAllowlist).catch(async () => {
-  const existing = (await oc.listSecretStores()).find((s) => s.name === storeName);
-  if (!existing) throw new Error(`could not create or find secret store "${storeName}"`);
+const store = await SecretStore.create({ name, egressAllowlist, ...cfg }).catch(async () => {
+  const existing = (await SecretStore.list(cfg)).find((s) => s.name === name);
+  if (!existing) throw new Error(`could not create or find secret store "${name}"`);
   return existing;
 });
-await oc.updateEgressAllowlist(store.id, egressAllowlist); // keep the allowlist current on re-runs
-await oc.putSecret(store.id, "ANTHROPIC_API_KEY", need("ANTHROPIC_API_KEY"), ["api.anthropic.com"]);
+await SecretStore.update(store.id, { egressAllowlist, ...cfg }); // keep the allowlist current on re-runs
+await SecretStore.setSecret(store.id, "ANTHROPIC_API_KEY", need("ANTHROPIC_API_KEY"), { allowedHosts: ["api.anthropic.com"], ...cfg });
 
 console.log(`✓ secret store "${store.name}" ready (egress: ${egressAllowlist.join(", ")})`);
 

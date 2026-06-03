@@ -47,18 +47,21 @@ OpenComputer. One small Cloudflare Worker + a prompt. **No agent code, no snapsh
 
 ## Repo layout
 
+`index.ts` is the OpenComputer integration (uses the official `@opencomputer/sdk` —
+no hand-rolled client); it leads with `Sandbox.create` + `agent.start` and keeps
+everything else in `lib/`, out of the way.
+
 ```
-src/index.ts    Hono app — routes (/connect, /oauth/callback, /report, /test, /__scheduled) + scheduled()
-src/env.ts      Env bindings
-src/views.ts    install pages (HTML)
-src/auth.ts     OAuth begin/complete
-src/store.ts    KV: connections, run→recipient, OAuth state
-src/triage.ts   orchestration: dispatchTriage, sweepAll, sendFindings
-src/oc.ts       OpenComputer client (sandboxes, agents, secret store)
-src/gmail.ts    Gmail clients: googleOAuth (tokens) + mailbox (read/label)
-src/resend.ts   email send
-src/prompt.ts   triage system prompt + per-report task
-setup.ts        one-time OC secret store + egress allowlist
+src/index.ts        OpenComputer: triageOnOpenComputer + sweep, then the Hono routes
+src/lib/env.ts      Env bindings
+src/lib/views.ts    install pages (HTML)
+src/lib/auth.ts     OAuth begin/complete
+src/lib/store.ts    KV: connections, run→recipient, OAuth state
+src/lib/findings.ts verdict type + email formatting/send
+src/lib/gmail.ts    Gmail clients: googleOAuth (tokens) + mailbox (read/label)
+src/lib/resend.ts   email send
+src/lib/prompt.ts   triage system prompt + per-report task
+setup.ts            one-time OC secret store (via @opencomputer/sdk SecretStore)
 scripts/gmail-auth.mjs   one-time CLI refresh-token minting (alt to /connect)
 ```
 

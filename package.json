@@ -9,6 +9,7 @@
     "deploy": "wrangler deploy"
   },
   "dependencies": {
+    "@opencomputer/sdk": "^0.5.17",
     "hono": "^4.6.0"
   },
   "devDependencies": {
