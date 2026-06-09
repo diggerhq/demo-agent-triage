@@ -32,17 +32,30 @@ function parseConnection(raw: string): Connection {
   return { email: o.email, refreshToken: o.refreshToken ?? o.refresh_token, connectedAt: o.connectedAt ?? o.created_at };
 }
 
-// ── Run → recipient (so the agent never names the recipient) ─────────────────
+// ── Run → recipient + sandbox (so the agent never names the recipient, and
+//    /report can kill the sandbox whose job is done) ──────────────────────────
 
-export async function rememberRun(env: Env, runId: string, recipient: string): Promise<void> {
-  await env.KV.put(runKey(runId), recipient, { expirationTtl: RUN_TTL });
+export interface Run {
+  recipient: string;
+  sandboxId?: string;
 }
 
-export async function takeRun(env: Env, runId: string | undefined): Promise<string | null> {
+export async function rememberRun(env: Env, runId: string, run: Run): Promise<void> {
+  await env.KV.put(runKey(runId), JSON.stringify(run), { expirationTtl: RUN_TTL });
+}
+
+export async function takeRun(env: Env, runId: string | undefined): Promise<Run | null> {
   if (!runId) return null;
-  const recipient = await env.KV.get(runKey(runId));
-  if (recipient) await env.KV.delete(runKey(runId));
-  return recipient;
+  const raw = await env.KV.get(runKey(runId));
+  if (!raw) return null;
+  await env.KV.delete(runKey(runId));
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === "object") return parsed as Run;
+  } catch {
+    // fall through — record predates the JSON shape
+  }
+  return { recipient: raw };
 }
 
 // ── OAuth CSRF state ─────────────────────────────────────────────────────────

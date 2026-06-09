@@ -17,6 +17,15 @@ import { landingPage, connectedPage, noticePage } from "./lib/views";
 const SANDBOX_TTL_SECONDS = 600;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+// Raw DELETE rather than Sandbox.connect().kill() — connecting to a sandbox
+// that already idled into hibernation would wake it just to destroy it.
+async function destroySandbox(env: Env, sandboxId: string): Promise<void> {
+  await fetch(`${env.OC_API_URL}/api/sandboxes/${sandboxId}`, {
+    method: "DELETE",
+    headers: { "X-API-Key": env.OPENCOMPUTER_API_KEY },
+  });
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 //  OpenComputer: triage one report inside a throwaway sandbox.
 //
@@ -27,7 +36,6 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 // ─────────────────────────────────────────────────────────────────────────────
 async function triageOnOpenComputer(env: Env, report: Report) {
   const runId = crypto.randomUUID();
-  await rememberRun(env, runId, report.recipient); // recipient resolved server-side, never by the agent
 
   const sandbox = await Sandbox.create({
     apiKey: env.OPENCOMPUTER_API_KEY,
@@ -36,6 +44,10 @@ async function triageOnOpenComputer(env: Env, report: Report) {
     timeout: SANDBOX_TTL_SECONDS,
     envs: { TRIAGE_TOKEN: env.TRIAGE_TOKEN, RUN_ID: runId },
   });
+
+  // Recipient resolved server-side, never by the agent. Recorded after create
+  // so /report also knows which sandbox to kill once findings arrive.
+  await rememberRun(env, runId, { recipient: report.recipient, sandboxId: sandbox.sandboxId });
 
   for (let i = 0; i < 30 && !(await sandbox.isRunning()); i++) await sleep(1000);
 
@@ -85,9 +97,13 @@ app.get("/oauth/callback", async (c) => {
 
 app.post("/report", async (c) => {
   if (c.req.header("X-Triage-Token") !== c.env.TRIAGE_TOKEN) return c.text("forbidden", 403);
-  const recipient = await takeRun(c.env, c.req.header("X-Run-Id"));
-  if (!recipient) return c.text("unknown or expired run", 400);
-  return c.json({ ok: true, emailId: await sendFindings(c.env, recipient, await c.req.json<Findings>()) });
+  const run = await takeRun(c.env, c.req.header("X-Run-Id"));
+  if (!run) return c.text("unknown or expired run", 400);
+  const emailId = await sendFindings(c.env, run.recipient, await c.req.json<Findings>());
+  // Findings delivered — the sandbox's job is done. Kill it instead of letting
+  // it idle into hibernation (hibernated sandboxes accumulate forever).
+  if (run.sandboxId) c.executionCtx.waitUntil(destroySandbox(c.env, run.sandboxId));
+  return c.json({ ok: true, emailId });
 });
 
 app.post("/test", async (c) =>
